@@ -53,18 +53,20 @@ class SmartphoneResearch:
             if stw:
                 rlines.append(line)
         text = " ".join(rlines)
-        text = text.replace("Уведомить Нет в наличии ", "Купить ")
+        text = text.replace("Нет в наличии ", "Купить ")
         text = text.replace("Купить ", "Купить\n")
         with open("out.txt", "w") as outfile:
             outfile.write(text)
         lines = text.split("\n")
         rlines = []
-        i = 0
-        for line in lines:
+        for i, line in enumerate(lines):
             if line.startswith("Фотография"):
                 line = line.split("Фотография готовится ")[1]
             else:
                 pos1 = line.find('"')
+                if pos1 > 6:
+                    line = "".join(list(line)[pos1-3:])
+                    pos1 = line.find('"')
                 if pos1 != -1:
                     pos2 = line.find('"', pos1+1)
                 line = "".join(list(line)[pos2-pos1:])
@@ -77,7 +79,7 @@ class SmartphoneResearch:
 
     def get_info_dict(self):
         dict_list = []
-        for line in self.lines:
+        for i, line in enumerate(self.lines):
             dict_phone = {}
             if line.find("Смартфон ") != -1:
                 phone = line.split("Смартфон ")[1]
@@ -94,6 +96,24 @@ class SmartphoneResearch:
             else:
                 dict_phone["Бренд"] = "-"
                 dict_phone["Модель"] = "-"
+
+            if line.find("Сравнить ") != -1:
+                rate = line.split("Сравни")[1]
+                if rate.find(" *") != -1:
+                    if rate.find("отзыв") != -1:
+                        rews = rate.split("|")[1]
+                        rews = rews.split(" ")[0]
+                    else:
+                        rews = "-"
+                    rate = rate.split(" *")[1]
+                else:
+                    rate = "-"
+                    rews = "-"
+                dict_phone["Рейтинг"] = rate
+                dict_phone["Отзывы"] = rews
+            else:
+                dict_phone["Рейтинг"] = "-"
+                dict_phone["Отзывы"] = "-"
 
             if line.find(" ГБ ") != -1:
                 color = line.split("ГБ ")[1]
@@ -118,7 +138,7 @@ class SmartphoneResearch:
                     pos = screen.find(" Связь")
                     screen = "".join(list(screen)[:pos])
                     dict_phone["Экран_(тип)"] = screen
-                    dict_phone["Экран_(частота)"] = "-"
+                    dict_phone["Экран_(Гц)"] = "-"
                 else:
                     screen = display.split(", ")[2]
                     if screen.find(" Гц") == -1:
@@ -126,18 +146,18 @@ class SmartphoneResearch:
                         display = display.split(", ")[3]
                         pos = display.find(" Связь")
                         screen = "".join(list(display)[:pos])
-                        dict_phone["Экран_(частота)"] = screen
+                        dict_phone["Экран_(Гц)"] = screen[:-3]
                     else:
                         dict_phone["Экран_(тип)"] = "-"
                         pos = screen.find(" Связь")
                         screen = "".join(list(screen)[:pos])
-                        dict_phone["Экран_(частота)"] = screen
+                        dict_phone["Экран_(Гц)"] = screen[:-3]
 
             else:
                 dict_phone["Диагональ"] = "-"
                 dict_phone["Экран_(размер)"] = "-"
                 dict_phone["Экран_(тип)"] = "-"
-                dict_phone["Экран_(частота)"] = "-"
+                dict_phone["Экран_(Гц)"] = "-"
 
             if line.find("Связь:") != -1:
                 connect = line.split("Связь: ")[1]
@@ -223,14 +243,37 @@ class SmartphoneResearch:
 
             if line.find("Защита от") != -1:
                 protection = line.split("Защита от ")[1]
-                pos = protection.find('[')
+                pos1 = protection.find('-')
+                pos2 = protection.find('[')
+                if pos1 == -1:
+                    pos1 = 100
+                if pos1 < pos2:
+                    pos = pos1
+                else:
+                    pos = pos2
                 protection = "".join(list(protection)[:pos])
                 dict_phone["Защита_от"] = protection
             else:
                 dict_phone["Защита_от"] = "-"
 
-            if line.find(" ₽ ") != -1:
-                price = line.split(" ₽ ")[0]
+            if line.find("Камера:") != -1:
+                camera = line.split("Камера:")[1]
+                pos = camera.find(' Мп')
+                camera = "".join(list(camera)[:pos])
+                dict_phone["Камера(Мп)"] = camera
+            else:
+                dict_phone["Камера(Мп)"] = "-"
+
+            if line.find(" мА*ч") != -1:
+                bat = line.split(" мА*ч")[0]
+                bat_lines = bat.split(", ")
+                bat = bat_lines[len(bat_lines)-1]
+                dict_phone["Батарея(мА*ч)"] = bat
+            else:
+                dict_phone["Батарея(мА*ч)"] = "-"
+
+            if line.find(" ₽") != -1:
+                price = line.split(" ₽")[0]
                 price = "".join(price.split(" ")[-2:])
                 dict_phone["Цена_руб."] = price
             else:
@@ -245,8 +288,8 @@ def prepare_report(file_str):
     report = SmartphoneResearch(file_str)
     report.get_info_html()
     print(f"Всего записей: {len(report.lines)}")
-    for i in range(798, 801):
-        print(report.lines[i])
+    # for i in range(3, 5):
+    #    print(report.lines[i])
     report.get_info_dict()
     df = pd.DataFrame(report.dict_list)
     df.to_csv("ready_phones.csv", index=None)
